@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CANDIDATE
+  COMPANY
+  ADMIN
+}
+
+enum CompanyStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum JobStatus {
+  OPEN
+  CLOSED
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  REJECTED
+}
+
+model User {
+  id           Int               @id @default(autoincrement())
+  name         String
+  email        String            @unique
+  passwordHash String
+  role         Role
+  createdAt    DateTime          @default(now())
+  profile      CandidateProfile?
+  company      Company?
+  applications Application[]
+  invitations  Invitation[]
+}
+
+model CandidateProfile {
+  userId          Int      @id
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone           String   @default("")
+  contactEmail    String   @default("")
+  linkedin        String   @default("")
+  experienceYears Float    @default(0)
+  skills          String[]
+  experience      Json     @default("[]")
+  projects        Json     @default("[]")
+  education       Json     @default("[]")
+  cvKey           String?
+  searchable      Boolean  @default(false)
+}
+
+model Company {
+  id       Int           @id @default(autoincrement())
+  userId   Int           @unique
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  website  String        @default("")
+  location String
+  status   CompanyStatus @default(PENDING)
+  jobs     Job[]
+}
+
+enum SalaryUnit {
+  LPA
+  YEARLY
+  MONTHLY
+}
+
+model Job {
+  id             Int           @id @default(autoincrement())
+  companyId      Int
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title          String
+  description    String
+  location       String
+  salaryMin      Float?
+  salaryMax      Float?
+  salaryUnit     SalaryUnit    @default(LPA)
+  requiredSkills String[]
+  minExperience  Float         @default(0)
+  status         JobStatus     @default(OPEN)
+  createdAt      DateTime      @default(now())
+  applications   Application[]
+  invitations    Invitation[]
+}
+
+model Application {
+  id          Int               @id @default(autoincrement())
+  jobId       Int
+  job         Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidateId Int
+  candidate   User              @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  cvKey       String
+  status      ApplicationStatus @default(APPLIED)
+  createdAt   DateTime          @default(now())
+
+  @@unique([jobId, candidateId])
+}
+
+// a company asking a candidate to apply; it shows up in the candidate's inbox
+model Invitation {
+  id          Int      @id @default(autoincrement())
+  jobId       Int
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidateId Int
+  candidate   User     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  message     String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@unique([jobId, candidateId])
+}
+
+// the skill dictionary: canonical name plus the other spellings people use for it
+model Skill {
+  id        Int         @id @default(autoincrement())
+  name      String      @unique
+  aliases   String[]
+  label     String      @default("") // how people see it: "PostgreSQL"; name is the lower case key used for matching
+  status    SkillStatus @default(PENDING)
+  createdAt DateTime    @default(now())
+}
+
+enum SkillStatus {
+  APPROVED
+  PENDING
+}
+
+// the degree dictionary, same idea as Skill: a canonical name and the other ways people write it.
+// A person's degree stays free text; a spelling the dictionary knows is saved as the canonical name.
+model Degree {
+  id        Int         @id @default(autoincrement())
+  name      String      @unique
+  aliases   String[]
+  status    SkillStatus @default(PENDING) // same two states as a skill
+  createdAt DateTime    @default(now())
+}
